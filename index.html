@@ -271,6 +271,36 @@ nav button.on{font-weight:700}
   }
 }
 
+/* ===== ปุ่มและการจัดวาง ===== */
+body{line-height:1.6}
+.btn{min-height:48px;line-height:1.35;text-align:center;flex-wrap:nowrap}
+.btn svg,.btn .spin{flex:none}
+.o .act{flex-wrap:wrap}
+.o .act .btn{flex:1 1 0;min-width:0;padding:10px 8px;white-space:nowrap}
+.o .act .btn.pri{order:-1;flex:1 0 100%;min-height:52px;font-size:16px}
+.o .act .btn.ghost{border:1px solid #efc3bd}
+.btn.sec{border:1px solid var(--line)}
+.sheet .btns .btn{flex:none}
+.form .act{flex-wrap:wrap}.form .act .btn{flex:1 1 150px}
+.pay span{flex:1 1 100%}
+.pay button{flex:1;min-height:40px;line-height:1.3}
+.more{white-space:nowrap}
+.tabs button{min-height:40px;white-space:nowrap;line-height:1.4}
+.o{border-radius:18px;margin:14px 0}
+.oh{padding-top:14px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats>div{background:#ffffff12;border-radius:12px;padding:8px 12px}
+.sw{flex:none;white-space:nowrap}
+.top-r>div:first-child{min-width:0}
+.top h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar .btn{white-space:nowrap}
+.row[data-p]{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"i n t" "i p e";gap:8px 12px}
+.row[data-p] .thumb{grid-area:i;width:56px;height:56px;align-self:start}
+.row[data-p] .n{grid-area:n}
+.row[data-p] .tg{grid-area:t;justify-self:end}
+.row[data-p] input{grid-area:p;justify-self:start;width:110px;font-size:16px}
+.row[data-p] .ed{grid-area:e;min-height:40px;padding-inline:16px}
+.row[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -327,7 +357,7 @@ const I={tel:'<svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5
 async function api(action,data={}){
  const c=new AbortController(),tm=setTimeout(()=>c.abort(),45000);let j;
  try{const r=await fetch(CFG.API,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action,token:S.tok,data}),signal:c.signal});j=await r.json()}
- catch(_){throw new Error('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาตรวจสอบรายการก่อนลองใหม่')}
+ catch(x){throw new Error(x.name==='AbortError'?'เซิร์ฟเวอร์ตอบช้าเกินไป กรุณาตรวจสอบรายการก่อนลองใหม่':x.name==='SyntaxError'?'เซิร์ฟเวอร์ทำงานผิดพลาด (ดูบันทึกใน Apps Script)':'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาตรวจสอบรายการก่อนลองใหม่')}
  finally{clearTimeout(tm)}
  if(!j.success){
   const e=j.error||'เกิดข้อผิดพลาด';
@@ -348,7 +378,7 @@ const mapUrl=o=>`https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o
 const hav=(a,b,c,d)=>{const t=x=>x*Math.PI/180,h=Math.sin(t(c-a)/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(t(d-b)/2)**2;return 2*6371*Math.asin(Math.sqrt(h))};
 const hhmm=t=>new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});
 const ago=t=>{const m=Math.floor((Date.now()-new Date(t))/60000);return m<1?'เมื่อสักครู่':m<60?m+' นาทีที่แล้ว':Math.floor(m/60)+' ชม. '+m%60+' นาทีที่แล้ว'};
-function optTxt(s){try{const o=JSON.parse(s||'{}');return [o.size,...(o.toppings||[])].filter(Boolean).join(' · ')}catch(_){return ''}}
+function optTxt(s){try{const o=JSON.parse(s||'{}');return [o.size,o.sweet,o.ice,...(o.toppings||[])].filter(Boolean).join(' · ')}catch(_){return ''}}
 function payInfo(o){
  if(o.st==='CANCELLED')return['p-ok','ยกเลิกแล้ว',''];
  if(o.ps==='PAID')return['p-ok','ชำระแล้ว ไม่ต้องเก็บเงิน',''];
@@ -380,7 +410,7 @@ function card(o,open){ // open = แสดงที่อยู่บนกา�
   ${['NEW','ACCEPTED','PREPARING'].includes(o.st)?`<button class="btn ghost" data-a="cancel">ยกเลิก</button>`:''}
  </div></article>`}
 function renderOrders(){
- renderTabs();const f=FILTERS.find(x=>x[0]===S.f),l=S.orders.filter(o=>!f[2]||f[2].includes(o.st));
+ renderTabs();if(S.tab!=='orders')return;const f=FILTERS.find(x=>x[0]===S.f),l=S.orders.filter(o=>!f[2]||f[2].includes(o.st));
  $('#view').innerHTML=l.length?l.map(o=>card(o,['new','doing','send'].includes(S.f))).join(''):'<div class="empty">ไม่มีออเดอร์ในหมวดนี้</div>';S.flash=null}
 
 /* ===== Sheet (หน้าต่างเลื่อนขึ้น) ===== */
@@ -459,22 +489,29 @@ async function setStatus(o,to,collected){
  if(c){c.classList.add('busy');const g=c.querySelector(`.step[data-s="${to}"]`);g&&g.classList.add('going')}
  if(b){b.classList.add('busy');b.innerHTML=SPIN+BUSY_TX[to]}
  try{
-  await api('adminSetStatus',{orderId:o.id,status:to,collected:!!collected});
+  try{await api('adminSetStatus',{orderId:o.id,status:to,collected:!!collected})}
+  catch(e){ // คำตอบอาจหายระหว่างทาง ทั้งที่เซิร์ฟเวอร์บันทึกแล้ว
+   if(e.message==='UNAUTHORIZED')throw e;
+   await sleep(1500);await loadOrders(true);
+   if((S.orders.find(x=>x.id===o.id)||{}).st!==to)throw e}
+  o.st=to;const now=S.orders.find(x=>x.id===o.id);if(now)now.st=to; // ไม่ต้องรอโหลดรอบใหม่
   if(b){b.classList.replace('busy','okk');b.innerHTML=CHECK+OK_TX[to]}
   if(c){c.classList.remove('busy');const k=STEPS.indexOf(to);c.querySelectorAll('.step').forEach((el,i)=>{el.classList.remove('going','now','past');if(k>=0)el.classList.add(i<k?'past':i===k?'now':'x')})}
-  await sleep(600);S.flash=o.id;await loadOrders(true);return true}
+  await sleep(600);S.flash=o.id;await loadOrders(true);
+  const tab=FILTERS.find(f=>f[2]&&f[2].includes(to));if(tab&&tab[0]!==S.f&&S.f!=='all')toast(OK_TX[to]+' · ดูได้ที่แท็บ “'+tab[1]+'”');
+  return true}
  catch(e){toast(e.message);if(c){c.classList.remove('busy');c.querySelectorAll('.going').forEach(x=>x.classList.remove('going'))}if(b){b.classList.remove('busy');b.innerHTML=h}return false}
  finally{S.busy=false;renderOrders()}}
 async function onAct(e){
  const b=e.target.closest('[data-a]');if(!b)return;const card=b.closest('.o'),o=S.orders.find(x=>x.id===card.dataset.id),a=b.dataset.a;
+ if(!o)return renderOrders();
  if(a==='detail')return showDetail(o);
  if(S.busy)return;
- if(a==='pay'){S.busy=true;try{await withBtn(b,'กำลังบันทึก…',()=>api('adminSetPayment',{orderId:o.id,status:b.dataset.v}),'บันทึกแล้ว',true);S.flash=o.id;await loadOrders(true)}catch(x){toast(x.message)}finally{S.busy=false;renderOrders()}return}
+ if(a==='pay'){S.busy=true;try{await withBtn(b,'กำลังบันทึก…',()=>api('adminSetPayment',{orderId:o.id,status:b.dataset.v}),'บันทึกแล้ว',true);o.ps=b.dataset.v;S.flash=o.id;await loadOrders(true)}catch(x){toast(x.message)}finally{S.busy=false;renderOrders()}return}
  if(a==='cancel'){const v=await ask({title:'ยกเลิกออเดอร์ #'+o.id.split('-').pop()+'?',body:'ลูกค้าจะเห็นสถานะ "ยกเลิก"'+(o.ps==='PAID'?'<br>ออเดอร์นี้ชำระแล้ว อย่าลืมคืนเงิน':''),tone:'p-wait',btns:[{t:'ยกเลิกออเดอร์',c:'pri',v:1},{t:'กลับ',v:0}]});if(v)setStatus(o,'CANCELLED');return}
  if(a==='next'){
   const to=NEXT[o.st][1];
-  if(to==='DELIVERING'){ // เปิดแผนที่ทันที (ต้องอยู่ใน gesture ของผู้ใช้ ไม่งั้นถูกบล็อก popup)
-   if(o.lat)window.open(mapUrl(o),'_blank');
+  if(to==='DELIVERING'){ // บันทึกสถานะให้เสร็จก่อน การเปิดแผนที่ระหว่างส่งข้อมูลทำให้การเชื่อมต่อหลุดได้
    if(await setStatus(o,to))await notifyDelivering(o);return}
   if(to==='DONE'){
    let collected=false;
@@ -483,7 +520,7 @@ async function onAct(e){
     const v=await ask({title:cod?'เก็บเงินปลายทางแล้วหรือยัง?':'ลูกค้ายังไม่ได้โอน',big:baht(o.total),body:cod?'ออเดอร์นี้ชำระเงินสดปลายทาง':'ออเดอร์ PromptPay ยังไม่ถูกยืนยันว่าได้รับเงิน',tone:cod?'p-cod':'p-wait',
      btns:[{t:cod?'เก็บเงินแล้ว ปิดงาน':'ได้รับเงินแล้ว ปิดงาน',c:'pri',v:'paid'},{t:'ปิดงาน (ยังไม่ได้รับเงิน)',v:'unpaid'},{t:'กลับ',c:'ghost',v:0}]});
     if(!v)return;collected=v==='paid'}
-   if(await setStatus(o,to,collected))toast('ส่งสำเร็จ');return}
+   await setStatus(o,to,collected);return}
   setStatus(o,to)}}
 function notifyDelivering(o){
  const paid=o.ps==='PAID',cod=o.pm==='COD';
@@ -594,6 +631,7 @@ async function onProd(e){
 const FIELDS=[['ShopName','ชื่อร้าน','text'],['Welcome','ข้อความต้อนรับ','text'],['DeliveryFee','ค่าส่ง (บาท)','number'],['MaxKm','ระยะจัดส่งสูงสุด (กม.)','number'],['PromptPayId','PromptPay (เบอร์/เลขบัตร)','text']];
 async function renderSet(){
  try{S.set=await api('adminSettings')}catch(e){return toast(e.message)}
+ if(S.tab!=='set')return;
  const s=S.set;
  $('#view').innerHTML=`<form class="form" id="sf">${FIELDS.map(([k,l,t])=>`<label>${l}</label><input name="${k}" type="${t}" inputmode="${t==='number'?'decimal':'text'}" value="${esc(s[k])}">`).join('')}
  <div id="ppv"></div>
@@ -613,7 +651,7 @@ $('#openSw').onclick=async()=>{const on=String(S.set.IsOpen).toUpperCase()!=='TR
  if(!on&&!(await ask({title:'ปิดรับออเดอร์?',body:'ลูกค้าจะสั่งไม่ได้จนกว่าจะเปิดร้านอีกครั้ง',tone:'p-wait',btns:[{t:'ปิดร้าน',c:'pri',v:1},{t:'กลับ',v:0}]})))return;
  const sw=$('#openSw');sw.classList.add('busy');$('#openTx').innerHTML=SPIN+(on?' กำลังเปิด…':' กำลังปิด…');
  try{S.set=await api('adminSaveSettings',{IsOpen:on?'TRUE':'FALSE'});toast(on?'เปิดร้านแล้ว':'ปิดร้านแล้ว')}catch(e){toast(e.message)}finally{sw.classList.remove('busy');head()}};
-let ac;function beep(){if(!S.snd)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();[880,1175,880].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.connect(g);g.connect(ac.destination);const t=ac.currentTime+i*.22;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.start(t);o.stop(t+.2)})}catch(_){}}
+let ac;function beep(){if(!S.snd)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();[880,1175,880].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.connect(g);g.connect(ac.destination);const t=ac.currentTime+i*.22;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.start(t);o.stop(t+.2)})}catch(_){}}
 const sndIcon=()=>$('#snd').textContent=S.snd?'🔔':'🔕';
 $('#snd').onclick=()=>{S.snd=!S.snd;localStorage.ad_snd=S.snd?'1':'0';sndIcon();if(S.snd)beep()};
 
