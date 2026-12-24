@@ -301,6 +301,15 @@ body{line-height:1.6}
 .row[data-p] input{grid-area:p;justify-self:start;width:110px;font-size:16px}
 .row[data-p] .ed{grid-area:e;min-height:40px;padding-inline:16px}
 .row[hidden]{display:none!important}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0}
+.seg button{border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:42px;padding:4px;font-weight:600;font-size:13px}
+.seg button.on{background:var(--ink);color:#fff}
+.box{background:var(--card);border-radius:var(--r);padding:14px;margin:10px 0}
+.box h3{margin:0 0 8px;font-size:15px}
+.box .hero{font-size:36px;font-weight:700;line-height:1.2}
+.hb{display:grid;grid-template-columns:minmax(0,7em) 1fr auto;gap:8px;align-items:center;font-size:13px;padding:2px 0}
+.hb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb i{display:block;height:10px;border-radius:5px;background:var(--pri)}
 </style>
 </head>
 <body>
@@ -319,6 +328,7 @@ body{line-height:1.6}
  <main id="view"></main>
  <nav>
   <button data-t="orders" class="on"><svg viewBox="0 0 24 24"><path d="M7 3h10a1 1 0 011 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 011-1zM9 8h6M9 12h6"/></svg>ออเดอร์</button>
+  <button data-t="dash"><svg viewBox="0 0 24 24"><path d="M4 20V11M10 20V4M16 20v-7M3 20h18"/></svg>ยอดขาย</button>
   <button data-t="prods"><svg viewBox="0 0 24 24"><path d="M6 3h12l-1.5 17a1 1 0 01-1 1h-7a1 1 0 01-1-1zM6.5 9h11"/></svg>สินค้า</button>
   <button data-t="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>ตั้งค่า</button>
  </nav>
@@ -481,7 +491,7 @@ async function fetchOrders(quiet){
   const ids=r.orders.filter(o=>o.st==='NEW').map(o=>o.id);
   if(S.seen&&ids.some(i=>!S.seen.has(i))){beep();navigator.vibrate&&navigator.vibrate([200,100,200]);toast('มีออเดอร์ใหม่!')}
   S.seen=new Set(ids);document.title=(ids.length?`(${ids.length}) `:'')+'LCD Seller';
-  if(S.tab==='orders'&&!S.busy&&$('#dlg').hidden)renderOrders()}
+  if(S.tab==='orders'&&!S.busy&&$('#dlg').hidden)renderOrders();else if(S.tab==='dash')renderTabs()}
  catch(e){if(!quiet)toast(e.message)}finally{$('#sync').classList.remove('on')}}
 async function setStatus(o,to,collected){
  S.busy=true;
@@ -645,6 +655,56 @@ async function renderSet(){
  $('#out').onclick=()=>{api('adminLogout').catch(()=>{});clearAuth();location.reload()};
  $('#sf').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));try{S.set=await withBtn(e.target.querySelector('.btn.pri'),'กำลังบันทึก…',()=>api('adminSaveSettings',d),'บันทึกแล้ว');head()}catch(x){toast(x.message)}}}
 
+/* ===== Dashboard ยอดขาย ===== */
+const PERIODS=[['today','วันนี้'],['yest','เมื่อวาน'],['week','7 วันล่าสุด'],['month','เดือนนี้']];
+const D={p:'today',orders:null,partial:false,at:null};
+/* ช่วงเวลา [เริ่ม, จบ) และช่วงก่อนหน้าที่ยาวเท่ากัน */
+function ranges(p){
+ const n=new Date(),y=n.getFullYear(),m=n.getMonth(),d=n.getDate();
+ const day=k=>new Date(y,m,d+k),back=(t,k)=>{const x=new Date(t);x.setDate(x.getDate()-k);return x};
+ if(p==='yest')return[day(-1),day(0),day(-2),day(-1)];
+ if(p==='month'){const last=new Date(y,m,0).getDate();
+  return[new Date(y,m,1),n,new Date(y,m-1,1),d>last?new Date(y,m,1):new Date(y,m-1,d,n.getHours(),n.getMinutes())]}
+ const a=p==='week'?day(-6):day(0),k=p==='week'?7:1;
+ return[a,n,back(a,k),back(n,k)]}
+const inRange=(a,b)=>D.orders.filter(o=>{const t=new Date(o.at);return t>=a&&t<b});
+const sum=l=>l.reduce((s,o)=>s+Number(o.total||0),0);
+async function loadDash(){
+ $('#view').innerHTML=skel();
+ const n=new Date();
+ try{
+  try{const r=await api('adminReport',{from:new Date(n.getFullYear(),n.getMonth()-1,1).toISOString(),to:n.toISOString()});
+   if(!Array.isArray(r.orders))throw new Error('bad report');D.orders=r.orders;D.partial=false}
+  catch(e){if(e.message==='UNAUTHORIZED')throw e;const r=await api('adminOrders');D.orders=r.orders;D.partial=true}
+  D.at=new Date();if(S.tab==='dash')drawDash()}
+ catch(e){if(S.tab==='dash')$('#view').innerHTML=`<div class="empty">โหลดยอดขายไม่สำเร็จ: ${esc(e.message)}<br><button class="btn sec" data-reload>ลองใหม่</button></div>`}}
+function bars(rows){const max=Math.max(1,...rows.map(r=>r[1]));
+ return rows.map(([l,v,t])=>`<div class="hb"><span>${esc(l)}</span><div><i style="width:${v/max*100}%"></i></div><b>${t}</b></div>`).join('')}
+function drawDash(){
+ const [a,b,pa,pb]=ranges(D.p),all=inRange(a,b),ok=all.filter(o=>norm(o.st)!=='CANCELLED'),no=all.filter(o=>norm(o.st)==='CANCELLED');
+ const total=sum(ok),prev=sum(inRange(pa,pb).filter(o=>norm(o.st)!=='CANCELLED'));
+ const paid=ok.filter(o=>o.ps==='PAID'),cod=ok.filter(o=>o.pm==='COD'),fee=ok.reduce((s,o)=>s+Number(o.fee||0),0);
+ const vs={today:'เมื่อวาน ณ เวลาเดียวกัน',yest:'วันก่อนหน้า',week:'7 วันก่อนหน้า',month:'เดือนก่อน ช่วงเดียวกัน'}[D.p];
+ let cmp='';
+ if(!D.partial){const df=total-prev;cmp=prev?`<div style="color:var(--${df<0?'red':'ok'})">${df<0?'▼':'▲'} ${Math.abs(df/prev*100).toFixed(0)}% เทียบกับ${vs} (${baht(prev)})</div>`:`<div style="color:var(--mut)">ไม่มียอดของ${vs}ให้เทียบ</div>`}
+ /* กราฟ: รายชั่วโมงสำหรับวันเดียว, รายวันสำหรับหลายวัน */
+ const hourly=D.p==='today'||D.p==='yest',g=new Map();
+ if(!hourly)for(let t=new Date(a);t<b;t.setDate(t.getDate()+1))g.set(t.toDateString(),[t.toLocaleDateString('th-TH',{day:'numeric',month:'short'}),0]);
+ [...ok].sort((x,y)=>new Date(x.at)-new Date(y.at)).forEach(o=>{const t=new Date(o.at),k=hourly?t.getHours():t.toDateString();
+  if(!g.has(k))g.set(k,[String(k).padStart(2,'0')+':00 น.',0]);g.get(k)[1]+=Number(o.total||0)});
+ const items=new Map();
+ ok.forEach(o=>(o.items||[]).forEach(i=>{const x=items.get(i.name)||[0,0];x[0]+=Number(i.qty||0);x[1]+=Number(i.total||0);items.set(i.name,x)}));
+ const top=[...items].sort((x,y)=>y[1][0]-x[1][0]).slice(0,5);
+ $('#view').innerHTML=`<div class="seg">${PERIODS.map(([k,t])=>`<button data-p2="${k}" class="${D.p===k?'on':''}">${t}</button>`).join('')}</div>
+ ${D.partial?'<div class="banner p-cod">ตัวเลขอาจไม่ครบ: ยังดึงรายงานย้อนหลังจากเซิร์ฟเวอร์ไม่ได้ จึงคิดจากออเดอร์ที่หน้าออเดอร์โหลดมาเท่านั้น</div>':''}
+ <div class="box"><h3>ยอดขาย (ไม่รวมที่ยกเลิก)</h3><div class="hero">${baht(total)}</div>${cmp}</div>
+ <div class="box">${kv('จำนวนออเดอร์',ok.length)}${kv('เฉลี่ยต่อออเดอร์',baht(ok.length?Math.round(total/ok.length):0))}${kv('รับเงินแล้ว',baht(sum(paid)))}${kv('ยังไม่ได้รับเงิน',baht(total-sum(paid)))}${kv('เก็บเงินปลายทาง',baht(sum(cod)))}${kv('PromptPay และอื่นๆ',baht(total-sum(cod)))}${kv('ค่าส่งที่รวมในยอด',baht(fee))}${kv('ยกเลิก',no.length+' ออเดอร์ · '+baht(sum(no)))}</div>
+ ${ok.length?`<div class="box"><h3>${hourly?'ช่วงเวลาที่ขายได้':'ยอดขายรายวัน'}</h3>${bars([...g.values()].map(([l,v])=>[l,v,baht(v)]))}</div>
+ <div class="box"><h3>สินค้าขายดี 5 อันดับ</h3>${bars(top.map(([n,[q,v]])=>[n,q,q+' ชิ้น · '+baht(v)]))}</div>`:'<div class="empty">ยังไม่มียอดขายในช่วงนี้</div>'}
+ <button class="btn sec" data-reload style="width:100%">รีเฟรช (ข้อมูลเมื่อ ${hhmm(D.at)})</button>`}
+$('#view').addEventListener('click',e=>{if(S.tab!=='dash')return;const p=e.target.closest('[data-p2]');
+ if(p){D.p=p.dataset.p2;drawDash()}else if(e.target.closest('[data-reload]'))loadDash()});
+
 /* ===== Header / open switch / sound ===== */
 function head(){const on=String(S.set.IsOpen).toUpperCase()==='TRUE';$('#openSw').classList.toggle('on',on);$('#openTx').textContent=on?'เปิดร้าน':'ปิดร้าน';$('#shopName').textContent=S.nm||S.set.ShopName||'LOCAL DRINK'}
 $('#openSw').onclick=async()=>{const on=String(S.set.IsOpen).toUpperCase()!=='TRUE';
@@ -657,7 +717,7 @@ $('#snd').onclick=()=>{S.snd=!S.snd;localStorage.ad_snd=S.snd?'1':'0';sndIcon();
 
 /* ===== Nav ===== */
 function go(t){S.tab=t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('#tabs').hidden=t!=='orders';
- t==='orders'?renderOrders():t==='prods'?renderProds():renderSet()}
+ t==='orders'?renderOrders():t==='dash'?loadDash():t==='prods'?renderProds():renderSet()}
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');b&&go(b.dataset.t)};
 $('#tabs').onclick=e=>{const b=e.target.closest('[data-f]');if(b){S.f=b.dataset.f;renderOrders()}};
 $('#view').addEventListener('click',e=>{S.tab==='orders'?onAct(e):S.tab==='prods'&&onProd(e)});
@@ -687,8 +747,8 @@ async function start(){
  $('#view').innerHTML=skel();
  await loadOrders();renderOrders();
  if(started)return;started=true;
- setInterval(()=>{if(!document.hidden&&!lbusy&&S.tab==='orders')loadOrders(true)},CFG.POLL_MS);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.tab==='orders')loadOrders(true)})}
+ setInterval(()=>{if(!document.hidden&&!lbusy&&(S.tab==='orders'||S.tab==='dash'))loadOrders(true)},CFG.POLL_MS);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(S.tab==='orders'||S.tab==='dash'))loadOrders(true)})}
 function init(){S.tok?start():showLogin()}
 init();
 </script>
